@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Speed-to-Lead Revenue Leak Calculator</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #080E1A;
+    --surface:   #0D1625;
+    --card:      #111D2E;
+    --border:    #1E3050;
+    --accent:    #1A6EFF;
+    --teal:      #00C6AE;
+    --warn:      #FF5757;
+    --warn-soft: #FF5757;
+    --text:      #E8EEF8;
+    --muted:     #6B82A8;
+    --soft:      #1C2E47;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+
+  /* ── Noise texture overlay ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap {
+    position: relative;
+    z-index: 1;
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 0 20px 80px;
+  }
+
+  /* ── HERO ── */
+  .hero {
+    padding: 56px 0 40px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 44px;
+  }
+
+  .hero-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--teal);
+    background: rgba(0,198,174,0.08);
+    border: 1px solid rgba(0,198,174,0.2);
+    border-radius: 20px;
+    padding: 5px 14px;
+    margin-bottom: 20px;
+  }
+
+  .hero-tag::before {
+    content: '';
+    width: 6px; height: 6px;
+    background: var(--teal);
+    border-radius: 50%;
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50%       { opacity: 0.5; transform: scale(1.4); }
+  }
+
+  h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(28px, 5vw, 44px);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    margin-bottom: 16px;
+  }
+
+  h1 span {
+    background: linear-gradient(90deg, var(--accent), var(--teal));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .hero-sub {
+    font-size: 15px;
+    color: var(--muted);
+    max-width: 580px;
+    line-height: 1.7;
+  }
+
+  .stat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 24px;
+    background: rgba(26,110,255,0.08);
+    border: 1px solid rgba(26,110,255,0.2);
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-size: 13px;
+    color: var(--text);
+  }
+
+  .stat-pill strong { color: var(--accent); }
+
+  /* ── SECTION LABELS ── */
+  .section-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  .step-num {
+    font-family: 'Syne', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    background: rgba(26,110,255,0.1);
+    border: 1px solid rgba(26,110,255,0.25);
+    border-radius: 4px;
+    padding: 3px 10px;
+    text-transform: uppercase;
+  }
+
+  .section-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  section { margin-bottom: 48px; }
+
+  /* ── INPUT GRID ── */
+  .input-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+
+  @media (max-width: 560px) {
+    .input-grid { grid-template-columns: 1fr 1fr; }
+  }
+
+  .input-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 14px 14px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+
+  .input-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--accent), var(--teal));
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .input-card:focus-within {
+    border-color: var(--accent);
+  }
+
+  .input-card:focus-within::before { opacity: 1; }
+
+  .input-card label {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: 3px;
+  }
+
+  .input-card .sublabel {
+    font-size: 10px;
+    color: var(--muted);
+    margin-bottom: 10px;
+    display: block;
+  }
+
+  .input-card input {
+    width: 100%;
+    background: var(--soft);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 14px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 600;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.2s, background 0.2s;
+  }
+
+  .input-card input:focus {
+    border-color: var(--accent);
+    background: rgba(26,110,255,0.06);
+  }
+
+  .input-card input::placeholder {
+    color: var(--muted);
+    font-weight: 400;
+    font-size: 12px;
+    font-family: 'DM Sans', sans-serif;
+  }
+
+  /* ── CALC TABLE ── */
+  .calc-table {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .calc-row {
+    display: grid;
+    grid-template-columns: 32px 1fr auto;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.15s;
+  }
+
+  .calc-row:last-child { border-bottom: none; }
+  .calc-row:hover { background: rgba(255,255,255,0.02); }
+
+  .calc-badge {
+    width: 32px; height: 32px;
+    background: rgba(26,110,255,0.12);
+    border: 1px solid rgba(26,110,255,0.3);
+    border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+
+  .calc-info { min-width: 0; }
+
+  .calc-info .ctitle {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: 2px;
+  }
+
+  .calc-info .cformula {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: monospace;
+  }
+
+  .calc-result {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 16px;
+    color: var(--muted);
+    text-align: right;
+    min-width: 110px;
+    transition: color 0.3s;
+    white-space: nowrap;
+  }
+
+  .calc-result.has-value { color: var(--text); }
+  .calc-result.money     { color: var(--warn); }
+  .calc-result.big-money { color: var(--warn); font-size: 18px; }
+
+  .speed-note {
+    margin-top: 10px;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 10px 14px;
+    background: rgba(255,255,255,0.02);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    line-height: 1.7;
+  }
+
+  .speed-note strong { color: var(--text); }
+
+  /* ── SUMMARY CARDS ── */
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  @media (max-width: 560px) {
+    .summary-grid { grid-template-columns: 1fr; }
+  }
+
+  .summary-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 18px 18px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .summary-card::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 1px;
+  }
+
+  .summary-card.leads::after   { background: var(--accent); }
+  .summary-card.monthly::after { background: var(--warn); }
+  .summary-card.annual::after  { background: var(--warn); }
+
+  .summary-card .s-label {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  .summary-card .s-value {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 26px;
+    line-height: 1;
+    color: var(--muted);
+    transition: color 0.4s, transform 0.3s;
+    display: block;
+    margin-bottom: 4px;
+  }
+
+  .summary-card.leads   .s-value.lit { color: var(--accent); }
+  .summary-card.monthly .s-value.lit { color: var(--warn); }
+  .summary-card.annual  .s-value.lit { color: var(--warn); }
+
+  .summary-card .s-sub {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* ── INSIGHT BANNER ── */
+  .insight-banner {
+    background: rgba(255,87,87,0.07);
+    border: 1px solid rgba(255,87,87,0.2);
+    border-radius: 10px;
+    padding: 16px 20px;
+    display: none;
+    align-items: flex-start;
+    gap: 14px;
+    margin-top: 16px;
+  }
+
+  .insight-banner.show { display: flex; }
+
+  .insight-icon {
+    font-size: 20px;
+    flex-shrink: 0;
+    line-height: 1;
+    margin-top: 1px;
+  }
+
+  .insight-text {
+    font-size: 13.5px;
+    color: var(--text);
+    line-height: 1.6;
+  }
+
+  .insight-text strong { color: var(--warn); }
+
+  /* ── CTA ── */
+  .cta-block {
+    background: linear-gradient(135deg, #0D1F3C 0%, #071224 100%);
+    border: 1px solid rgba(26,110,255,0.25);
+    border-radius: 16px;
+    padding: 40px 36px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+    margin-top: 48px;
+  }
+
+  .cta-block::before {
+    content: '';
+    position: absolute;
+    top: -60px; left: 50%;
+    transform: translateX(-50%);
+    width: 300px; height: 300px;
+    background: radial-gradient(circle, rgba(26,110,255,0.12) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .cta-block h2 {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(20px, 3.5vw, 28px);
+    font-weight: 800;
+    color: var(--text);
+    margin-bottom: 12px;
+    line-height: 1.2;
+    position: relative;
+  }
+
+  .cta-block p {
+    font-size: 14px;
+    color: var(--muted);
+    max-width: 480px;
+    margin: 0 auto 28px;
+    line-height: 1.7;
+    position: relative;
+  }
+
+  .cta-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 14px;
+    padding: 14px 32px;
+    border-radius: 8px;
+    text-decoration: none;
+    transition: background 0.2s, transform 0.15s, box-shadow 0.2s;
+    box-shadow: 0 4px 24px rgba(26,110,255,0.35);
+    position: relative;
+  }
+
+  .cta-btn:hover {
+    background: #2E7EFF;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 32px rgba(26,110,255,0.45);
+  }
+
+  .cta-btn svg {
+    transition: transform 0.2s;
+  }
+
+  .cta-btn:hover svg {
+    transform: translateX(3px);
+  }
+
+  .cta-sub {
+    margin-top: 14px;
+    font-size: 11.5px;
+    color: var(--muted);
+    position: relative;
+  }
+
+  /* ── FOOTER ── */
+  .footer {
+    text-align: center;
+    padding-top: 40px;
+    font-size: 11px;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+    margin-top: 20px;
+  }
+
+  /* ── Number animation ── */
+  @keyframes popIn {
+    0%   { transform: scale(0.85); opacity: 0.3; }
+    60%  { transform: scale(1.05); }
+    100% { transform: scale(1);    opacity: 1; }
+  }
+
+  .pop { animation: popIn 0.3s ease forwards; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HERO -->
+  <header class="hero">
+    <div class="hero-tag">Free Calculator</div>
+    <h1>How Much Revenue Is Your<br><span>Slow Follow-Up Costing You?</span></h1>
+    <p class="hero-sub">
+      Most real estate agencies don't realise how much money walks out the door every month — not from bad leads or wrong pricing, but from replying too slow. Enter your numbers below to find out exactly.
+    </p>
+    <div class="stat-pill">
+      📊 &nbsp;Leads contacted within 5 minutes are <strong>9× more likely to convert</strong> than those reached after 30 minutes.
+    </div>
+  </header>
+
+  <!-- STEP 1 -->
+  <section>
+    <div class="section-label">
+      <span class="step-num">Step 01</span>
+      <span class="section-title">Enter Your Business Numbers</span>
+    </div>
+
+    <div class="input-grid">
+      <div class="input-card">
+        <label for="monthly_leads">Monthly Leads</label>
+        <span class="sublabel">Total inbound leads / month</span>
+        <input type="number" id="monthly_leads" placeholder="e.g. 120" min="0">
+      </div>
+      <div class="input-card">
+        <label for="avg_deal_size">Avg. Deal Size ($)</label>
+        <span class="sublabel">Commission per closed deal</span>
+        <input type="number" id="avg_deal_size" placeholder="e.g. 150000" min="0">
+      </div>
+      <div class="input-card">
+        <label for="close_rate">Close Rate (%)</label>
+        <span class="sublabel">% of leads that become clients</span>
+        <input type="number" id="close_rate" placeholder="e.g. 8" min="0" max="100">
+      </div>
+      <div class="input-card">
+        <label for="response_time">Response Time (min)</label>
+        <span class="sublabel">Your avg. reply time to new leads</span>
+        <input type="number" id="response_time" placeholder="e.g. 45" min="0">
+      </div>
+      <div class="input-card">
+        <label for="followup_attempts">Follow-up Attempts</label>
+        <span class="sublabel">How many times you chase a lead</span>
+        <input type="number" id="followup_attempts" placeholder="e.g. 3" min="0">
+      </div>
+      <div class="input-card">
+        <label for="leads_lost_pct">Leads Lost — No F/U (%)</label>
+        <span class="sublabel">Leads that simply fall off</span>
+        <input type="number" id="leads_lost_pct" placeholder="e.g. 25" min="0" max="100">
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section>
+    <div class="section-label">
+      <span class="step-num">Step 02</span>
+      <span class="section-title">Your Revenue Leak Breakdown</span>
+    </div>
+
+    <div class="calc-table">
+      <div class="calc-row">
+        <div class="calc-badge">A</div>
+        <div class="calc-info">
+          <div class="ctitle">Leads Lost — Slow Response</div>
+          <div class="cformula">Monthly Leads × Speed-Loss Factor</div>
+        </div>
+        <div class="calc-result" id="res_A">—</div>
+      </div>
+      <div class="calc-row">
+        <div class="calc-badge">B</div>
+        <div class="calc-info">
+          <div class="ctitle">Leads Lost — Insufficient Follow-Up</div>
+          <div class="cformula">Monthly Leads × (Leads Lost No F/U % ÷ 100)</div>
+        </div>
+        <div class="calc-result" id="res_B">—</div>
+      </div>
+      <div class="calc-row">
+        <div class="calc-badge">C</div>
+        <div class="calc-info">
+          <div class="ctitle">Total Leads Lost / Month</div>
+          <div class="cformula">A + B</div>
+        </div>
+        <div class="calc-result" id="res_C">—</div>
+      </div>
+      <div class="calc-row">
+        <div class="calc-badge">D</div>
+        <div class="calc-info">
+          <div class="ctitle">Revenue Leaked / Month</div>
+          <div class="cformula">C × Avg. Deal Size × (Close Rate % ÷ 100)</div>
+        </div>
+        <div class="calc-result" id="res_D">—</div>
+      </div>
+      <div class="calc-row">
+        <div class="calc-badge">E</div>
+        <div class="calc-info">
+          <div class="ctitle">Revenue Leaked / Year</div>
+          <div class="cformula">D × 12</div>
+        </div>
+        <div class="calc-result" id="res_E">—</div>
+      </div>
+    </div>
+
+    <div class="speed-note">
+      <strong>Speed-Loss Factor used automatically:</strong>
+      &nbsp; &lt;5 min = 0.05 &nbsp;|&nbsp; 5–15 min = 0.15 &nbsp;|&nbsp; 15–30 min = 0.25 &nbsp;|&nbsp; 30–60 min = 0.38 &nbsp;|&nbsp; &gt;60 min = 0.55
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section>
+    <div class="section-label">
+      <span class="step-num">Step 03</span>
+      <span class="section-title">Your Summary</span>
+    </div>
+
+    <div class="summary-grid">
+      <div class="summary-card leads">
+        <div class="s-label">Leads Lost / Month</div>
+        <span class="s-value" id="sum_leads">—</span>
+        <div class="s-sub">potential clients walking away</div>
+      </div>
+      <div class="summary-card monthly">
+        <div class="s-label">Revenue Leak / Month</div>
+        <span class="s-value" id="sum_monthly">—</span>
+        <div class="s-sub">leaving every 30 days</div>
+      </div>
+      <div class="summary-card annual">
+        <div class="s-label">Revenue Leak / Year</div>
+        <span class="s-value" id="sum_annual">—</span>
+        <div class="s-sub">the true annual cost</div>
+      </div>
+    </div>
+
+    <div class="insight-banner" id="insight_banner">
+      <div class="insight-icon">⚠️</div>
+      <div class="insight-text" id="insight_text"></div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <div class="cta-block">
+    <h2>If this number surprised you — let's fix it.</h2>
+    <p>
+      We install AI-powered speed-to-lead systems for real estate agencies that respond to every lead in under 60 seconds, automatically — so you stop losing deals to whoever picks up the phone first.
+    </p>
+    <a href="https://calendly.com/meetsoni-1206/30min" class="cta-btn" target="_blank">
+      Book Your Free AI Audit Call
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </a>
+    <div class="cta-sub">Free 30-minute call · No obligation · Built around your business</div>
+  </div>
+
+  <div class="footer">
+    Built for real estate agencies serious about not leaving money on the table.
+  </div>
+
+</div>
+
+<script>
+  const inputs = ['monthly_leads','avg_deal_size','close_rate','response_time','followup_attempts','leads_lost_pct'];
+  inputs.forEach(id => document.getElementById(id).addEventListener('input', calc));
+
+  function slf(t) {
+    if (t < 5)  return 0.05;
+    if (t < 15) return 0.15;
+    if (t < 30) return 0.25;
+    if (t < 60) return 0.38;
+    return 0.55;
+  }
+
+  function fmtNum(n) {
+    return Math.round(n).toLocaleString('en-US');
+  }
+
+  function setResult(id, val, cls) {
+    const el = document.getElementById(id);
+    const prev = el.textContent;
+    const next = val === null ? '—' : val;
+    if (prev !== String(next)) {
+      el.textContent = next;
+      el.className = 'calc-result' + (val !== null ? ' has-value ' + (cls||'') : '');
+      if (val !== null) {
+        el.classList.remove('pop');
+        void el.offsetWidth;
+        el.classList.add('pop');
+      }
+    }
+  }
+
+  function setSummary(id, val, lit) {
+    const el = document.getElementById(id);
+    const prev = el.textContent;
+    const next = val === null ? '—' : val;
+    if (prev !== String(next)) {
+      el.textContent = next;
+      if (lit) {
+        el.classList.add('lit');
+        el.classList.remove('pop');
+        void el.offsetWidth;
+        el.classList.add('pop');
+      } else {
+        el.classList.remove('lit');
+      }
+    }
+  }
+
+  function calc() {
+    const leads   = parseFloat(document.getElementById('monthly_leads').value)    || 0;
+    const deal    = parseFloat(document.getElementById('avg_deal_size').value)     || 0;
+    const cr      = parseFloat(document.getElementById('close_rate').value)        || 0;
+    const resp    = parseFloat(document.getElementById('response_time').value);
+    const lostPct = parseFloat(document.getElementById('leads_lost_pct').value)    || 0;
+
+    const hasResp = !isNaN(resp) && document.getElementById('response_time').value !== '';
+    const factor  = hasResp ? slf(resp) : 0;
+
+    const A = leads * factor;
+    const B = leads * (lostPct / 100);
+    const C = A + B;
+    const D = C * deal * (cr / 100);
+    const E = D * 12;
+
+    const anyInput = leads > 0 || deal > 0 || cr > 0 || hasResp || lostPct > 0;
+
+    setResult('res_A', anyInput && hasResp ? Math.round(A) + ' leads' : null);
+    setResult('res_B', anyInput && lostPct > 0 ? Math.round(B) + ' leads' : null);
+    setResult('res_C', anyInput && C > 0 ? Math.round(C) + ' leads' : null);
+    setResult('res_D', anyInput && D > 0 ? '$ ' + fmtNum(D) : null, 'money');
+    setResult('res_E', anyInput && E > 0 ? '$ ' + fmtNum(E) : null, 'big-money');
+
+    setSummary('sum_leads',   C > 0 ? Math.round(C) : null,       C > 0);
+    setSummary('sum_monthly', D > 0 ? '$ ' + fmtNum(D) : null,    D > 0);
+    setSummary('sum_annual',  E > 0 ? '$ ' + fmtNum(E) : null,    E > 0);
+
+    // Insight banner
+    const banner = document.getElementById('insight_banner');
+    const insightText = document.getElementById('insight_text');
+    if (E > 0 && leads > 0) {
+      const perLead = deal * (cr / 100);
+      insightText.innerHTML = `At your current response time, your agency is losing an estimated <strong>$${fmtNum(E)}</strong> every year to slow follow-up and missed touches. That's roughly <strong>${Math.round(C)} potential clients</strong> walking away each month. An AI-powered response system typically costs under $2,000/year — a fraction of what you're leaving on the table.`;
+      banner.classList.add('show');
+    } else {
+      banner.classList.remove('show');
+    }
+  }
+</script>
+</body>
+</html>
